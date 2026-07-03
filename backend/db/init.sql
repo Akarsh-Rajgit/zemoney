@@ -1,0 +1,3 @@
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+ALTER DATABASE zemoney SET timezone TO 'Asia/Kolkata';

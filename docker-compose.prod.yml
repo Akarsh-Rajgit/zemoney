@@ -1,0 +1,110 @@
+version: "3.9"
+
+# ── ZeMoney Docker Compose – Production ──────────────────────────────────
+# Usage: docker compose -f docker-compose.prod.yml up -d
+
+networks:
+  zemoney_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  nginx_certs:
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: zemoney_postgres
+    restart: always
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB}
+      POSTGRES_USER:     ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - zemoney_network
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: zemoney_redis
+    restart: always
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-changeme}
+    volumes:
+      - redis_data:/data
+    networks:
+      - zemoney_network
+
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY}/backend:${IMAGE_TAG:-latest}
+    container_name: zemoney_backend
+    restart: always
+    env_file: .env
+    environment:
+      FLASK_ENV: production
+    volumes:
+      - ./backend/logs:/app/logs
+    networks:
+      - zemoney_network
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "flask db upgrade &&
+             flask seed-data &&
+             gunicorn --workers 4 --worker-class gevent --bind 0.0.0.0:5000
+             --timeout 120 --keep-alive 5
+             --access-logfile /app/logs/access.log
+             --error-logfile /app/logs/error.log
+             'wsgi:app'"
+
+  celery_worker:
+    image: ghcr.io/${GITHUB_REPOSITORY}/backend:${IMAGE_TAG:-latest}
+    container_name: zemoney_celery
+    restart: always
+    env_file: .env
+    networks:
+      - zemoney_network
+    depends_on:
+      - backend
+    command: celery -A app.celery worker --loglevel=warning --concurrency=4
+
+  celery_beat:
+    image: ghcr.io/${GITHUB_REPOSITORY}/backend:${IMAGE_TAG:-latest}
+    container_name: zemoney_celery_beat
+    restart: always
+    env_file: .env
+    networks:
+      - zemoney_network
+    depends_on:
+      - celery_worker
+    command: celery -A app.celery beat --loglevel=warning
+
+  frontend:
+    image: ghcr.io/${GITHUB_REPOSITORY}/frontend:${IMAGE_TAG:-latest}
+    container_name: zemoney_frontend
+    restart: always
+    networks:
+      - zemoney_network
+
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: zemoney_nginx
+    restart: always
+    volumes:
+      - ./nginx/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
+      - nginx_certs:/etc/letsencrypt:ro
+    ports:
+      - "80:80"
+      - "443:443"
+    networks:
+      - zemoney_network
+    depends_on:
+      - frontend
+      - backend

@@ -410,7 +410,7 @@ Being explicit about trade-offs and the next engineering steps:
 
 ## Author
 
-**Akarsh** — Computer Science and Engineering, RNS Institute of Technology, Bengaluru
-**Chandan** — Data Science, Presidency University, Bengaluru
+**Akarsh** — Computer Science and Engineering, RNS Institute of Technology, Bengaluru.
+**Chandan** — Data Science, Presidency University, Bengaluru.
 
 [GitHub](https://github.com/<your-username>) · [LinkedIn](https://linkedin.com/in/<your-handle>)
